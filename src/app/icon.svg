@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">
+  <!-- Atmiva mark: concentric mist rings around an A. Cream ground so the
+       tab icon reads on both light and dark browser chrome. -->
+  <rect width="32" height="32" rx="7" fill="#F6F1E4"/>
+  <g fill="none" stroke="#7A5C1E">
+    <circle cx="16" cy="16" r="12.5" stroke-opacity="0.22"/>
+    <circle cx="16" cy="16" r="9" stroke-opacity="0.38"/>
+    <circle cx="16" cy="16" r="5.5" stroke-opacity="0.6"/>
+    <path d="M16 8.5 L20.5 21 M16 8.5 L11.5 21 M13.2 17.4 H18.8" stroke-width="1.9" stroke-linecap="round"/>
+  </g>
+</svg>

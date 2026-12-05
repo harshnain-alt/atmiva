@@ -1,0 +1,262 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ===========================================================================
+   Atmiva palette — RGB channels so Tailwind alpha modifiers work.
+   Light is the default; dark applies on prefers-color-scheme *unless* the
+   visitor has explicitly chosen light, and always when they choose dark.
+   =========================================================================== */
+:root {
+  --c-bg: 246 241 228;
+  --c-bg-alt: 238 228 204;
+  --c-surface: 255 253 248;
+  --c-ink: 38 32 27;
+  --c-ink-soft: 110 99 85;
+  --c-accent: 169 130 46;
+  --c-accent-deep: 122 92 30;
+  --c-accent-soft: 220 196 139;
+  --c-line: 223 210 176;
+  --c-shadow: 61 48 28;
+  /* Foreground that sits on top of a filled accent surface. */
+  --c-on-accent: 255 253 248;
+  /* Placeholder-artwork materials. These describe the physical product
+     (charcoal wood, white ceramic, blonde wood) rather than the UI, so they
+     must NOT invert with the theme — they only lighten enough to stay legible
+     against the dark background. */
+  --c-art-charcoal: 46 39 33;
+  --c-art-ceramic: 255 253 248;
+  --c-art-wood: 220 196 139;
+  /* Text on a filled accent-soft chip. accent-deep only reaches 3.65:1 on the
+     tan chip in light mode, which fails WCAG AA for the price sticker — this
+     is a shade deeper and clears 5.2:1. In dark mode the chip is brown and
+     accent-deep already clears 7:1, so the token just points back at it. */
+  --c-on-accent-soft: 94 70 22;
+  /* Hover fill for .btn-primary. Light darkens, dark lightens — going lighter
+     in light mode dropped the white label to 3.49:1. */
+  --c-accent-hover: 94 70 22;
+  /* Border for form controls. --c-line is a ~1.4:1 hairline, fine for
+     decorative separators but below the 3:1 WCAG 1.4.11 minimum for a control
+     boundary, and on an input the border IS the control's only boundary. */
+  --c-line-strong: 138 122 92;
+  /* Multiplier on the .mist-rings alphas — see the utility at the bottom. */
+  --ring-k: 1;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --c-bg: 30 23 18;
+    --c-bg-alt: 36 28 21;
+    --c-surface: 41 33 26;
+    --c-ink: 242 233 216;
+    --c-ink-soft: 183 169 140;
+    --c-accent: 227 190 110;
+    --c-accent-deep: 240 206 126;
+    --c-accent-soft: 75 59 36;
+    --c-line: 59 48 33;
+    --c-shadow: 0 0 0;
+    --c-on-accent: 30 23 18;
+    --c-art-charcoal: 74 63 52;
+    --c-art-ceramic: 216 207 192;
+    --c-art-wood: 198 170 116;
+    --c-on-accent-soft: 240 206 126;
+    --c-accent-hover: 227 190 110;
+    --c-line-strong: 138 118 89;
+    --ring-k: 0.6;
+    color-scheme: dark;
+  }
+}
+
+:root[data-theme="dark"] {
+  --c-bg: 30 23 18;
+  --c-bg-alt: 36 28 21;
+  --c-surface: 41 33 26;
+  --c-ink: 242 233 216;
+  --c-ink-soft: 183 169 140;
+  --c-accent: 227 190 110;
+  --c-accent-deep: 240 206 126;
+  --c-accent-soft: 75 59 36;
+  --c-line: 59 48 33;
+  --c-shadow: 0 0 0;
+  --c-on-accent: 30 23 18;
+  --c-art-charcoal: 74 63 52;
+  --c-art-ceramic: 216 207 192;
+  --c-art-wood: 198 170 116;
+  --c-on-accent-soft: 240 206 126;
+  --c-accent-hover: 227 190 110;
+  --c-line-strong: 138 118 89;
+  --ring-k: 0.6;
+  color-scheme: dark;
+}
+
+@layer base {
+  * {
+    border-color: rgb(var(--c-line));
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    @apply bg-bg font-body text-ink antialiased;
+    /* The decorative mist rings bleed past their containers by design. Clip
+       them at the viewport so a 360px screen never scrolls sideways.
+       `clip` and not `hidden`: `hidden` would make <body> a scroll container
+       and break the sticky header. */
+    overflow-x: clip;
+    /* Faint paper tooth so the cream background doesn't read as flat #fff. */
+    background-image: radial-gradient(
+      rgb(var(--c-ink) / 0.028) 1px,
+      transparent 1px
+    );
+    background-size: 3px 3px;
+  }
+
+  @supports not (overflow: clip) {
+    body {
+      overflow-x: hidden;
+    }
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    @apply font-display;
+    font-variation-settings: "SOFT" 20, "WONK" 1;
+  }
+
+  /* Prices, capacities, SKU codes — apothecary label feel. */
+  .numeric {
+    @apply font-mono;
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum" 1;
+  }
+
+  :focus-visible {
+    outline: 2px solid rgb(var(--c-accent-deep));
+    outline-offset: 3px;
+    border-radius: 2px;
+  }
+
+  ::selection {
+    background: rgb(var(--c-accent) / 0.28);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.001ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.001ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+@layer components {
+  /* Small uppercase mono label used above section headings. */
+  .eyebrow {
+    @apply numeric text-[0.6875rem] uppercase tracking-[0.22em] text-ink-soft;
+  }
+
+  .rule {
+    @apply h-px w-full bg-line;
+  }
+
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-full px-6 py-3
+           font-body text-sm font-semibold transition-colors duration-150
+           disabled:cursor-not-allowed disabled:opacity-55;
+  }
+
+  /* Filled pill. Foreground is --c-on-accent so it inverts correctly in dark. */
+  .btn-primary {
+    @apply btn bg-accent-deep text-[rgb(var(--c-on-accent))] hover:bg-[rgb(var(--c-accent-hover))];
+  }
+
+  .btn-outline {
+    @apply btn border border-ink/25 bg-transparent text-ink hover:border-accent-deep hover:text-accent-deep;
+  }
+
+  .btn-ghost {
+    @apply btn px-4 py-2 text-ink-soft hover:text-ink;
+  }
+
+  .card {
+    @apply rounded-2xl border border-line bg-surface;
+  }
+
+  /* Hang-tag: the punched hole + string sit in the ::before of .hang-tag. */
+  .hang-tag {
+    @apply relative rounded-tag border border-line bg-surface shadow-tag;
+  }
+
+  .hang-tag::before {
+    content: "";
+    position: absolute;
+    top: 0.75rem;
+    left: 50%;
+    width: 0.5rem;
+    height: 0.5rem;
+    margin-left: -0.25rem;
+    border-radius: 9999px;
+    border: 1px solid rgb(var(--c-line));
+    background: rgb(var(--c-bg-alt));
+  }
+
+  /* Rotated mono price sticker used on product cards. */
+  .price-sticker {
+    @apply numeric inline-block -rotate-3 rounded-sm border border-accent-deep/40
+           bg-accent-soft px-2.5 py-1 text-[0.8125rem] font-semibold
+           text-[rgb(var(--c-on-accent-soft))];
+  }
+
+
+  .field {
+    @apply w-full rounded-lg border border-line-strong bg-surface px-3.5 py-2.5 text-[0.95rem]
+           text-ink placeholder:text-ink-soft/60
+           focus:border-accent-deep focus:outline-none focus:ring-2 focus:ring-accent/30;
+  }
+
+  .field-label {
+    @apply eyebrow mb-1.5 block text-ink-soft;
+  }
+
+  .container-x {
+    @apply mx-auto w-full max-w-6xl px-5 sm:px-7 lg:px-10;
+  }
+}
+
+@layer utilities {
+  /* The "mist ring" motif: concentric diffused circles behind hero art
+     and key numbers. Rendered as stacked radial gradients, no images. */
+  .mist-rings {
+    background-image:
+      radial-gradient(circle at 50% 50%, rgb(var(--c-accent) / calc(0.16 * var(--ring-k))) 0 22%, transparent 23%),
+      radial-gradient(circle at 50% 50%, rgb(var(--c-accent) / calc(0.12 * var(--ring-k))) 0 38%, transparent 39%),
+      radial-gradient(circle at 50% 50%, rgb(var(--c-accent) / calc(0.08 * var(--ring-k))) 0 56%, transparent 57%),
+      radial-gradient(circle at 50% 50%, rgb(var(--c-accent) / calc(0.05 * var(--ring-k))) 0 78%, transparent 79%);
+    filter: blur(0.5px);
+  }
+
+  .mist-veil {
+    background-image: radial-gradient(
+      ellipse 60% 45% at 50% 42%,
+      rgb(var(--c-accent-soft) / 0.55),
+      transparent 70%
+    );
+  }
+
+  .text-balance {
+    text-wrap: balance;
+  }
+
+  .text-pretty {
+    text-wrap: pretty;
+  }
+}

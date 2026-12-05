@@ -1,0 +1,111 @@
+// Atmiva data model.
+//
+// LOCAL DEV uses SQLite so the project runs with zero database setup.
+// FOR VERCEL / PRODUCTION: change `provider` below to "postgresql" and point
+// DATABASE_URL at Vercel Postgres / Neon / Supabase, then run
+// `npx prisma migrate deploy`. No model changes are needed — image lists are
+// stored as a JSON string rather than a String[] precisely so the same schema
+// works on both engines.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Product {
+  id          String  @id @default(cuid())
+  slug        String  @unique
+  name        String
+  /// "diffuser" | "accessory" — drives filtering on /products
+  kind        String  @default("diffuser")
+  /// Tank capacity in millilitres. Null for the oil kit.
+  sizeMl      Int?
+  priceInr    Int
+  tagline     String
+  description String
+  /// JSON-encoded string[] of image paths. Empty array => <ProductVisual />
+  /// placeholder art is rendered instead. See src/components/product-visual.tsx.
+  images      String  @default("[]")
+  /// JSON-encoded string[] of short spec/benefit bullets.
+  highlights  String  @default("[]")
+  sortOrder   Int     @default(0)
+  active      Boolean @default(true)
+
+  createdAt  DateTime    @default(now())
+  updatedAt  DateTime    @updatedAt
+  orderItems OrderItem[]
+
+  @@index([sortOrder])
+}
+
+model Order {
+  id           String @id @default(cuid())
+  /// Short human-readable reference shown to the customer, e.g. ATM-7F3K2Q.
+  reference    String @unique
+  customerName String
+  phone        String
+  email        String
+
+  addressLine1 String
+  addressLine2 String?
+  city         String
+  state        String
+  pincode      String
+  notes        String?
+
+  /// SANDBOX_PENDING | PENDING | PAID | FAILED | CANCELLED | FULFILLED
+  /// Stays SANDBOX_PENDING while no live Razorpay keys are configured.
+  status   String @default("SANDBOX_PENDING")
+  /// Set to true for any order placed without live Razorpay credentials.
+  testMode Boolean @default(true)
+
+  subtotalInr Int
+  shippingInr Int @default(0)
+  totalInr    Int
+
+  razorpayOrderId   String?
+  razorpayPaymentId String?
+
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+  items     OrderItem[]
+
+  @@index([createdAt])
+}
+
+model OrderItem {
+  id           String @id @default(cuid())
+  orderId      String
+  productId    String
+  /// Denormalised so the admin table still reads correctly if a product is renamed.
+  productName  String
+  quantity     Int
+  unitPriceInr Int
+
+  order   Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id])
+
+  @@index([orderId])
+}
+
+model WaitlistSignup {
+  id      String @id @default(cuid())
+  name    String
+  /// Phone number or email — whichever the visitor prefers to be reached on.
+  contact String
+  city    String
+  /// Product slug, or "undecided".
+  interestedSku String
+  /// "personal" | "gift"
+  purpose       String
+  /// utm_source / referrer bucket, e.g. "instagram", "flea", "direct".
+  source        String @default("direct")
+
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+}
