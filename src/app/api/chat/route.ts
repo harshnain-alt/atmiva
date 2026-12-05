@@ -24,6 +24,20 @@ export const dynamic = "force-dynamic";
  * serverless instance recycles. Before real traffic, move it to Vercel KV or
  * Upstash so the window is shared across instances.
  */
+/**
+ * Reads the Pinecone key, tolerating how it tends to arrive.
+ *
+ * A value copied out of a .env file and pasted into a hosting dashboard very
+ * often brings its surrounding quotes along. Pinecone then rejects every
+ * request with a generic auth error that gives no hint about the real cause,
+ * so strip quotes and whitespace here rather than lose an afternoon to it.
+ */
+function pineconeApiKey(): string | undefined {
+  const raw = process.env.PINECONE_API_KEY?.trim();
+  if (!raw) return undefined;
+  return raw.replace(/^["']|["']$/g, "").trim() || undefined;
+}
+
 const hits = new Map<string, { count: number; resetAt: number }>();
 
 function rateLimited(ip: string): boolean {
@@ -111,7 +125,8 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Origin not allowed." }, { status: 403, headers });
   }
 
-  if (!process.env.PINECONE_API_KEY) {
+  const apiKey = pineconeApiKey();
+  if (!apiKey) {
     console.error("[chat] PINECONE_API_KEY is not set");
     return NextResponse.json(
       { error: "The assistant isn't configured yet." },
@@ -158,7 +173,7 @@ export async function POST(request: Request) {
   }
 
   try {
-    const pc = new Pinecone({ apiKey: process.env.PINECONE_API_KEY });
+    const pc = new Pinecone({ apiKey });
     const assistant = pc.assistant(CHAT_CONFIG.assistantName);
 
     const stream = await assistant.chatStream({
@@ -216,9 +231,20 @@ export async function POST(request: Request) {
       },
     });
   } catch (error) {
-    console.error("[chat] request failed:", error);
+    const detail = error instanceof Error ? error.message : String(error);
+    console.error("[chat] request failed:", detail);
+
+    // A short, non-sensitive classification: enough to tell a bad credential
+    // from an upstream outage without putting anything secret in a public
+    // response body.
+    const code = /401|403|unauthorized|forbidden|invalid api key|authentication/i.test(detail)
+      ? "upstream_auth"
+      : /404|not found/i.test(detail)
+        ? "upstream_not_found"
+        : "upstream_error";
+
     return NextResponse.json(
-      { error: "The assistant is unavailable right now." },
+      { error: "The assistant is unavailable right now.", code },
       { status: 502, headers },
     );
   }
