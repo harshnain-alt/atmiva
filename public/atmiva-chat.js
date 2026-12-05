@@ -62,6 +62,40 @@
 
   var host = document.createElement("div");
   host.id = "atmiva-chat-root";
+
+  /**
+   * Pin the host's own layout with inline !important.
+   *
+   * Shadow DOM protects what is *inside* the widget, but the host element
+   * itself is still an ordinary div in the page and subject to the theme's
+   * CSS. Shopify's Dawn ships `div:empty { display: none }` in base.css, and
+   * an element whose only content is a shadow root counts as :empty to the CSS
+   * engine — so the entire widget gets hidden by a rule that was never aimed
+   * at it, with no error anywhere.
+   *
+   * Inline styles with !important are the one thing a page stylesheet cannot
+   * override, so set the handful that decide whether the widget exists at all.
+   */
+  var HOST_STYLE = {
+    display: "block",
+    position: "fixed",
+    inset: "auto 0 0 auto",
+    "z-index": "2147483000",
+    width: "auto",
+    height: "auto",
+    margin: "0",
+    padding: "0",
+    border: "0",
+    background: "none",
+    opacity: "1",
+    visibility: "visible",
+    transform: "none",
+    "pointer-events": "auto",
+  };
+  Object.keys(HOST_STYLE).forEach(function (prop) {
+    host.style.setProperty(prop, HOST_STYLE[prop], "important");
+  });
+
   document.body.appendChild(host);
   var root = host.attachShadow({ mode: "open" });
 
