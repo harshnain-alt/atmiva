@@ -200,6 +200,38 @@
     "  border-bottom-left-radius:5px}",
     ".row.err .bub{background:var(--surface);border:1px solid var(--accent-deep);color:var(--ink)}",
 
+    /* rich reply content */
+    ".bub p{margin:0}",
+    ".bub p + p,.bub ul + p,.bub p + ul{margin-top:8px}",
+    ".bub ul{margin:0;padding-left:0;list-style:none;display:flex;flex-direction:column;gap:5px}",
+    ".bub ol{margin:0;padding-left:0;list-style:none;display:flex;flex-direction:column;gap:7px;counter-reset:atmiva}",
+    ".bub ol li{counter-increment:atmiva;padding-left:21px}",
+    ".bub ol li::before{content:counter(atmiva);position:absolute;left:0;top:0;width:15px;height:15px;",
+    "  border-radius:50%;background:var(--accent-soft);color:var(--accent-deep);",
+    "  font-size:9.5px;font-weight:700;display:grid;place-items:center;line-height:1;",
+    "  font-family:ui-monospace,SFMono-Regular,Menlo,monospace}",
+    ".bub li{position:relative;padding-left:14px}",
+    ".bub ul li::before{content:'';position:absolute;left:3px;top:.62em;width:4px;height:4px;",
+    "  border-radius:50%;background:var(--accent-deep);opacity:.65}",
+    ".bub strong{font-weight:650;color:var(--ink)}",
+
+    /* a rupee amount, in the mono face the rest of the brand uses for numbers */
+    ".money{font-family:ui-monospace,SFMono-Regular,'IBM Plex Mono',Menlo,monospace;",
+    "  font-variant-numeric:tabular-nums;font-weight:600;font-size:.94em;",
+    "  color:var(--accent-deep);background:var(--accent-soft);border-radius:4px;",
+    "  padding:1px 5px;white-space:nowrap}",
+
+    /* a product link, as a tappable pill */
+    "a.pill{display:inline-flex;align-items:center;gap:5px;margin:3px 3px 0 0;",
+    "  border:1px solid var(--accent-deep);border-radius:999px;padding:4px 11px;",
+    "  font-size:12.6px;font-weight:600;color:var(--accent-deep);text-decoration:none;",
+    "  background:transparent;transition:background .15s ease}",
+    "a.pill::after{content:'→';font-weight:400;opacity:.75}",
+    "a.pill:hover{background:var(--accent-soft)}",
+    "a.link{color:var(--accent-deep);text-decoration:underline;text-underline-offset:2px;",
+    "  overflow-wrap:anywhere}",
+    "a.pill:focus-visible,a.link:focus-visible{outline:2px solid var(--accent-deep);outline-offset:2px}",
+
     ".cites{margin-top:7px;padding-top:7px;border-top:1px dashed var(--line);",
     "  font-size:11px;color:var(--ink-soft);line-height:1.5}",
     ".cites b{font-weight:600;letter-spacing:.07em;text-transform:uppercase;font-size:9.5px}",
@@ -372,12 +404,194 @@
 
   /* -------------------------------------------------------------- render */
 
+  /**
+   * Only links to the shop itself (or a WhatsApp handoff) become clickable.
+   *
+   * The reply text is model output. Turning any URL it emits into a live
+   * anchor would mean a prompt-injected document could plant a link to
+   * anywhere; restricting the host means the worst case is an inert string.
+   */
+  var bare = function (h) {
+    return String(h || "").replace(/^www\./, "").toLowerCase();
+  };
+
+  /**
+   * Hosts whose links may become clickable: the page itself, the storefront
+   * (which is NOT always the page — the widget is served from Vercel and can
+   * be previewed from localhost), and WhatsApp.
+   */
+  var LINK_HOSTS = (function () {
+    var hosts = [bare(location.hostname), "wa.me"];
+    var declared = script && script.dataset.shop;
+    if (declared) {
+      try {
+        hosts.push(bare(new URL(/^https?:/.test(declared) ? declared : "https://" + declared).hostname));
+      } catch (e) {
+        /* a malformed data-shop simply contributes nothing */
+      }
+    }
+    return hosts;
+  })();
+
+  function safeHref(url) {
+    try {
+      var parsed = new URL(url);
+      if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return null;
+      return LINK_HOSTS.indexOf(bare(parsed.hostname)) !== -1 ? parsed.href : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  /** A product link becomes a tappable pill rather than a bare blue link. */
+  function appendLink(target, label, url) {
+    var href = safeHref(url);
+    if (!href) {
+      target.appendChild(document.createTextNode(label));
+      return;
+    }
+    var a = document.createElement("a");
+    a.href = href;
+    a.textContent = label;
+    a.className = /\/products\//.test(href) ? "pill" : "link";
+    if (a.className === "pill") a.setAttribute("aria-label", label + " — open product page");
+    // Shop links stay in the tab the customer is already shopping in;
+    // WhatsApp is a different app, so it gets its own.
+    if (/(^|\.)wa\.me$/.test(new URL(href).hostname)) {
+      a.target = "_blank";
+      a.rel = "noopener";
+    }
+    target.appendChild(a);
+  }
+
+  /**
+   * Inline formatting: bold, markdown and bare links, and rupee amounts.
+   *
+   * Everything is built with createElement/createTextNode. The model's reply
+   * never goes near innerHTML, so there is no path from a poisoned document to
+   * script execution in the storefront.
+   */
+  var INLINE = /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|\*\*([^*]+)\*\*|(https?:\/\/[^\s<>"')]+)|(₹\s?[\d,]+(?:\.\d{1,2})?)/g;
+
+  function appendInline(target, text) {
+    var last = 0;
+    var match;
+    INLINE.lastIndex = 0;
+    while ((match = INLINE.exec(text)) !== null) {
+      if (match.index > last) {
+        target.appendChild(document.createTextNode(text.slice(last, match.index)));
+      }
+      if (match[1] && match[2]) {
+        appendLink(target, match[1], match[2]);
+      } else if (match[3]) {
+        var strong = document.createElement("strong");
+        strong.textContent = match[3];
+        target.appendChild(strong);
+      } else if (match[4]) {
+        // A bare product URL reads as a wall of slug; the product's name is
+        // already in the sentence above it, so label the pill by its action.
+        // Anything else shows its address minus the scheme.
+        var pretty = /\/products\//.test(match[4])
+          ? "View product"
+          : match[4].replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "");
+        appendLink(target, pretty, match[4]);
+      } else if (match[5]) {
+        var price = document.createElement("span");
+        price.className = "money";
+        price.textContent = match[5].replace(/\s/g, "");
+        target.appendChild(price);
+      }
+      last = INLINE.lastIndex;
+    }
+    if (last < text.length) target.appendChild(document.createTextNode(text.slice(last)));
+  }
+
+  var BULLET = /^\s*[-*•]\s+/;
+  var NUMBERED = /^\s*\d+[.)]\s+/;
+
+  function lineKind(line) {
+    if (BULLET.test(line)) return "ul";
+    if (NUMBERED.test(line)) return "ol";
+    return "p";
+  }
+
+  /**
+   * Renders the reply as paragraphs and lists.
+   *
+   * Lines are grouped into runs of the same kind rather than judged per block,
+   * because the assistant mixes them freely — a numbered product followed by
+   * indented bullet details. Judging the block as a whole left those bullets
+   * as paragraphs with a literal "-" hanging off the front.
+   *
+   * A block of entirely numbered lines becomes a real <ol>. A *mixed* block
+   * keeps its numbers as text instead: splitting it into several <ol> elements
+   * would restart the counter at 1 on each one.
+   */
+  function renderRich(target, text) {
+    target.textContent = "";
+
+    text.split(/\n{2,}/).forEach(function (block) {
+      var lines = block.split("\n").filter(function (l) {
+        return l.trim() !== "";
+      });
+      if (lines.length === 0) return;
+
+      var pureNumbered =
+        lines.length > 1 &&
+        lines.every(function (l) {
+          return lineKind(l) === "ol";
+        });
+
+      var index = 0;
+      while (index < lines.length) {
+        var kind = lineKind(lines[index]);
+        var run = [];
+        while (index < lines.length && lineKind(lines[index]) === kind) {
+          run.push(lines[index]);
+          index += 1;
+        }
+
+        if (kind === "ul" || (kind === "ol" && pureNumbered)) {
+          var list = document.createElement(kind);
+          run.forEach(function (line) {
+            var li = document.createElement("li");
+            appendInline(li, line.replace(kind === "ol" ? NUMBERED : BULLET, ""));
+            list.appendChild(li);
+          });
+          target.appendChild(list);
+        } else {
+          var p = document.createElement("p");
+          run.forEach(function (line, i) {
+            if (i > 0) p.appendChild(document.createElement("br"));
+            appendInline(p, line);
+          });
+          target.appendChild(p);
+        }
+      }
+    });
+  }
+
+  /**
+   * The answer text lives in its own child of the bubble so that re-rendering
+   * it on every streamed chunk cannot wipe the citations appended alongside.
+   */
+  function answerBody(bubble) {
+    var body = bubble.querySelector(".answer");
+    if (!body) {
+      body = document.createElement("div");
+      body.className = "answer";
+      bubble.insertBefore(body, bubble.firstChild);
+    }
+    return body;
+  }
+
   function bubbleMsg(role, text) {
     var row = document.createElement("div");
     row.className = "row " + (role === "user" ? "me" : role === "error" ? "bot err" : "bot");
     var el = document.createElement("div");
     el.className = "bub";
-    el.textContent = text;
+    if (role === "assistant") renderRich(answerBody(el), text);
+    else el.textContent = text;
     row.appendChild(el);
     log.appendChild(row);
     log.scrollTop = log.scrollHeight;
@@ -497,7 +711,10 @@
 
               if (event.type === "text") {
                 answer += event.text;
-                ensureTarget().textContent = answer;
+                // Re-render the whole reply each chunk so bold, links and
+                // prices appear as they stream, not in a jump at the end.
+                // Citations live in their own node so this can't wipe them.
+                renderRich(answerBody(ensureTarget()), answer);
                 log.scrollTop = log.scrollHeight;
               } else if (event.type === "citations" && event.citations && event.citations.length) {
                 if (!citeBox) {

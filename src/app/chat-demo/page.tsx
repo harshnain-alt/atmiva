@@ -90,6 +90,10 @@ export default function ChatDemoPage() {
         strategy="afterInteractive"
         data-api="/api/chat"
         data-whatsapp={CHAT_CONFIG.whatsappUrl}
+        /* On the real storefront the page host IS the shop, so product links
+           resolve on their own. Here the page is localhost, so the shop has to
+           be named or those links render as inert text. */
+        data-shop={CHAT_CONFIG.storefrontOrigin}
       />
     </>
   );
