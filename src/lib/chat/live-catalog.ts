@@ -118,6 +118,20 @@ export async function getLiveCatalog(): Promise<LiveProduct[]> {
   return inFlight;
 }
 
+/**
+ * Formats a rupee amount the way an Indian storefront writes it: the ₹ symbol,
+ * lakh-style digit grouping (₹1,299 — and ₹1,00,000 rather than ₹100,000), and
+ * paise shown only when there are any. Shopify hands prices over as "699.00",
+ * so without the second rule every answer would read "₹699.00".
+ */
+export function formatRupees(amount: number): string {
+  const hasPaise = Math.round(amount * 100) % 100 !== 0;
+  return `₹${amount.toLocaleString("en-IN", {
+    minimumFractionDigits: hasPaise ? 2 : 0,
+    maximumFractionDigits: 2,
+  })}`;
+}
+
 /** Compact, token-cheap rendering of the catalogue for the system prompt. */
 export function renderCatalogForPrompt(products: LiveProduct[]): string {
   if (products.length === 0) {
@@ -135,7 +149,20 @@ export function renderCatalogForPrompt(products: LiveProduct[]): string {
   for (const [type, items] of byType) {
     lines.push(`${type}:`);
     for (const item of items) {
-      const price = item.priceInr === null ? "price unlisted" : `Rs ${item.priceInr.toLocaleString("en-IN")}`;
+      // When a product's variants differ in price, quoting only the cheapest
+      // understates it. Show the range so the bot can't promise ₹699 for a
+      // variant that actually costs ₹899.
+      const prices = item.variants.map((v) => v.priceInr).filter((p) => p > 0);
+      const low = prices.length > 0 ? Math.min(...prices) : null;
+      const high = prices.length > 0 ? Math.max(...prices) : null;
+
+      const price =
+        low === null || high === null
+          ? "price unlisted"
+          : low === high
+            ? formatRupees(low)
+            : `${formatRupees(low)}–${formatRupees(high)} depending on variant`;
+
       const stock = item.available ? "in stock" : "SOLD OUT";
       lines.push(`  - ${item.title} — ${price} — ${stock} — ${item.url}`);
     }

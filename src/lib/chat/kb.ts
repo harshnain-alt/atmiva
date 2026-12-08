@@ -82,8 +82,15 @@ export async function buildLiveCatalogDocument(): Promise<KnowledgeDocument> {
     "",
     "## Notes",
     "",
-    "Prices are in Indian rupees and include GST unless stated otherwise on the",
-    "product page. A product marked SOLD OUT cannot currently be ordered.",
+    "Prices are in Indian rupees, as shown on the storefront at the time this",
+    "document was regenerated. They are the price of the item alone: they do not",
+    "include delivery, and no discount or offer code is applied to them.",
+    "",
+    "Whether GST is included is not recorded here. If a customer asks about GST,",
+    "tax, or an invoice, say you don't know and point them to WhatsApp — do not",
+    "infer it from the price.",
+    "",
+    "A product marked SOLD OUT cannot currently be ordered.",
   ].join("\n");
 
   return { name: "live-catalogue.md", content: body };
