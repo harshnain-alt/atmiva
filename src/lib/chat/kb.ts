@@ -107,10 +107,21 @@ export async function buildProductDocuments(): Promise<KnowledgeDocument[]> {
   const body = (await response.json()) as { products?: ShopifyProductFull[] };
   const documents: KnowledgeDocument[] = [];
 
+  const excluded: string[] = [];
+
   for (const product of body.products ?? []) {
     const title = product.title?.trim();
     const handle = product.handle;
     if (!title || !handle) continue;
+
+    // Same gate as the live catalogue. This function reads /products.json
+    // independently, so without it a test product is kept out of the price
+    // table but still gets a document of its own for the bot to retrieve.
+    const productType = product.product_type?.trim() || "Other";
+    if (!CHAT_CONFIG.catalogProductTypes.includes(productType.toLowerCase())) {
+      excluded.push(`${title} [${productType}]`);
+      continue;
+    }
 
     const description = stripHtml(product.body_html ?? "");
     const productUrl = `${CHAT_CONFIG.storefrontOrigin}/products/${handle}`;
@@ -136,6 +147,13 @@ export async function buildProductDocuments(): Promise<KnowledgeDocument[]> {
       name: `product-${slugify(handle)}.md`,
       content: lines.join("\n"),
     });
+  }
+
+  if (excluded.length > 0) {
+    console.warn(
+      "[chat] no product document written (product_type not in CATALOG_PRODUCT_TYPES): " +
+        excluded.join(", "),
+    );
   }
 
   return documents;
