@@ -43,6 +43,25 @@ export const CHAT_CONFIG = {
   /** Storefront the live catalogue document is generated from. */
   storefrontOrigin: process.env.STOREFRONT_ORIGIN ?? "https://atmiva.in",
 
+  /**
+   * Product types the assistant is allowed to quote to a customer.
+   *
+   * /products.json returns everything published to the Online Store channel,
+   * which in practice includes test and leftover products — a ₹90 "Kulfi" with
+   * no product_type was reaching live answers. Anything whose type is not on
+   * this list is dropped from the catalogue and logged, so the exclusion shows
+   * up in the function logs instead of happening silently.
+   *
+   * The tradeoff is deliberate: a genuinely new category has to be added here
+   * before the bot will sell it. That is the safer direction to fail in — an
+   * unsellable real product is a missing answer, an untyped test product is a
+   * wrong one.
+   */
+  catalogProductTypes: (process.env.CATALOG_PRODUCT_TYPES ?? "Diffusers,Aromas")
+    .split(",")
+    .map((type) => type.trim().toLowerCase())
+    .filter(Boolean),
+
   /** WhatsApp handoff for anything the bot cannot answer. */
   whatsappUrl: process.env.NEXT_PUBLIC_WHATSAPP_URL ?? "https://wa.me/910000000000",
 

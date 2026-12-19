@@ -66,7 +66,7 @@ async function fetchCatalog(): Promise<LiveProduct[]> {
   const body = (await response.json()) as { products?: ShopifyProduct[] };
   const products = Array.isArray(body.products) ? body.products : [];
 
-  return products.map((product): LiveProduct => {
+  const mapped = products.map((product): LiveProduct => {
     const variants = (product.variants ?? []).map((variant) => ({
       title: variant.title?.trim() || "Default",
       priceInr: Number.parseFloat(variant.price ?? "0") || 0,
@@ -87,6 +87,20 @@ async function fetchCatalog(): Promise<LiveProduct[]> {
       variants,
     };
   });
+
+  const sellable = mapped.filter((product) =>
+    CHAT_CONFIG.catalogProductTypes.includes(product.productType.toLowerCase()),
+  );
+
+  const dropped = mapped.filter((product) => !sellable.includes(product));
+  if (dropped.length > 0) {
+    console.warn(
+      "[chat] excluded from catalogue (product_type not in CATALOG_PRODUCT_TYPES): " +
+        dropped.map((p) => `${p.title} [${p.productType}]`).join(", "),
+    );
+  }
+
+  return sellable;
 }
 
 /**

@@ -29,6 +29,17 @@
   var script = document.currentScript;
   var API_URL = (script && script.dataset.api) || "/api/chat";
   var WHATSAPP = (script && script.dataset.whatsapp) || "";
+
+  /**
+   * Fallback escalation target, used when no WhatsApp number is configured.
+   *
+   * The assistant is instructed to hand off for orders, returns, refunds and
+   * anything it does not know, so those replies all end in "message us". If the
+   * script tag omits data-whatsapp there has to be something else to click, or
+   * the single most common outcome of a support bot is a dead end. Relative by
+   * default so it resolves against whichever storefront embeds the widget.
+   */
+  var CONTACT_URL = (script && script.dataset.contact) || "/pages/contact";
   var GREETING =
     (script && script.dataset.greeting) ||
     "Ask me anything about the diffusers, the oils, or how any of it works.";
@@ -369,11 +380,26 @@
   var closeBtn = root.querySelector(".x");
   var fine = root.querySelector(".fine");
 
-  fine.innerHTML =
-    "Automated assistant — it can be wrong. For orders, returns or anything urgent, " +
-    (WHATSAPP
-      ? '<a href="' + WHATSAPP + '" target="_blank" rel="noopener">message us on WhatsApp</a>.'
-      : "contact us directly.");
+  // Built as nodes rather than innerHTML so a URL containing a quote cannot
+  // break out of the attribute.
+  (function renderFinePrint() {
+    var handoff = document.createElement("a");
+
+    if (WHATSAPP) {
+      handoff.href = WHATSAPP;
+      handoff.target = "_blank";
+      handoff.rel = "noopener";
+      handoff.textContent = "message us on WhatsApp";
+    } else {
+      handoff.href = CONTACT_URL;
+      handoff.textContent = "contact us here";
+    }
+
+    fine.textContent =
+      "Automated assistant — it can be wrong. For orders, returns or anything urgent, ";
+    fine.appendChild(handoff);
+    fine.appendChild(document.createTextNode("."));
+  })();
 
   /* ------------------------------------------- the "chat with me" prompting */
 
