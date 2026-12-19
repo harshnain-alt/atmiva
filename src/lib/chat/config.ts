@@ -62,7 +62,14 @@ export const CHAT_CONFIG = {
     .map((type) => type.trim().toLowerCase())
     .filter(Boolean),
 
-  /** WhatsApp handoff for anything the bot cannot answer. */
+  /**
+   * WhatsApp handoff for anything the bot cannot answer.
+   *
+   * Only reaches the /chat-demo page. The widget on the Shopify storefront is
+   * configured by the script tag pasted into the theme, which does not set
+   * data-whatsapp — so on the live site the footer falls back to the contact
+   * page. Setting this alone will not change the storefront.
+   */
   whatsappUrl: process.env.NEXT_PUBLIC_WHATSAPP_URL ?? "https://wa.me/910000000000",
 
   /**

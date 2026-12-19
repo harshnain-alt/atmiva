@@ -1,19 +1,25 @@
 import { CHAT_CONFIG } from "./config";
 
 /**
- * Live product facts, read from the storefront at request time.
+ * Product facts read from the storefront's public /products.json.
  *
- * WHY THIS IS NOT IN PINECONE
- * ---------------------------
- * A vector store is a snapshot. The moment a price changes or a variant sells
- * out, every embedded chunk quoting that number becomes a confident lie, and
- * the bot will keep repeating it until someone remembers to re-run the ingest.
- * For a storefront that is the single worst failure mode available.
+ * WHERE THIS ACTUALLY RUNS — read this before trusting a price
+ * -----------------------------------------------------------
+ * Nothing here runs per request. The only caller is buildLiveCatalogDocument()
+ * in kb.ts, which is only called by scripts/kb-sync.ts. So this executes when
+ * someone runs `npm run kb:sync` from a terminal, and at no other time.
  *
- * So the split is: Pinecone holds prose that ages slowly (what the product is,
- * how it works, policies), and price/stock/availability are fetched fresh here
- * and injected into the system prompt as the authoritative numbers. The prompt
- * tells Claude to prefer this table over anything a retrieved chunk says.
+ * /api/chat does not call it. That route proxies the conversation straight to
+ * Pinecone Assistant with no system-prompt injection, so every price the bot
+ * quotes comes from the live-catalogue.md document sitting in Pinecone — a
+ * snapshot taken at the last sync.
+ *
+ * The consequence is the thing this comment used to claim was designed out: a
+ * price that changes in Shopify stays wrong in the bot until someone re-runs
+ * the sync. Nothing detects the drift. If that matters, the fix is to call
+ * getLiveCatalog() from the chat route and put the rendered table in the
+ * request's system prompt, which is what an earlier version of this file
+ * described but never did.
  *
  * Shopify exposes /products.json publicly on every storefront, so this needs no
  * credentials. If the store later moves off Shopify, this is the one file that
@@ -44,8 +50,12 @@ interface ShopifyProduct {
 }
 
 /**
- * Cached for a minute. A support bot answering a burst of questions should not
- * hammer the storefront, but a stale-by-a-minute price is harmless.
+ * A one-minute cache, which currently does nothing.
+ *
+ * It was written for a per-request caller that does not exist. The only caller
+ * is the sync script, which calls getLiveCatalog() once and then exits, so the
+ * cache is never read. Kept because it becomes necessary the moment the chat
+ * route starts calling this, and costs nothing until then.
  */
 const CACHE_TTL_MS = 60_000;
 let cache: { at: number; products: LiveProduct[] } | null = null;
@@ -104,9 +114,10 @@ async function fetchCatalog(): Promise<LiveProduct[]> {
 }
 
 /**
- * Returns the live catalogue, or an empty array if the storefront is
- * unreachable. Callers must treat empty as "I don't know the prices" rather
- * than "there are no products" — see buildSystemPrompt.
+ * Returns the catalogue, or an empty array if the storefront is unreachable.
+ * Callers must treat empty as "I don't know the prices" rather than "there are
+ * no products" — renderCatalogForPrompt below turns the empty case into an
+ * explicit do-not-quote instruction rather than an empty list.
  */
 export async function getLiveCatalog(): Promise<LiveProduct[]> {
   if (cache && Date.now() - cache.at < CACHE_TTL_MS) return cache.products;
@@ -146,7 +157,14 @@ export function formatRupees(amount: number): string {
   })}`;
 }
 
-/** Compact, token-cheap rendering of the catalogue for the system prompt. */
+/**
+ * Compact rendering of the catalogue.
+ *
+ * Despite the name, the output is not a system prompt. It becomes the body of
+ * live-catalogue.md, which kb-sync uploads to Pinecone and the assistant
+ * retrieves like any other document — the assistant's standing instructions
+ * are what tell it to prefer this document over other chunks for prices.
+ */
 export function renderCatalogForPrompt(products: LiveProduct[]): string {
   if (products.length === 0) {
     return "LIVE CATALOGUE UNAVAILABLE — the storefront could not be reached. Do not quote any price or stock status. Point the customer to the website or WhatsApp instead.";
